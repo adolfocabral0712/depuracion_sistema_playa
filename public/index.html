@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="es-UY">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Depuración Sistema PLAYA · FAS</title>
+
+<style>
+*{box-sizing:border-box}
+:root{--ink:#1F1F1F;--muted:#6B6B6B;--orange:#c65312;--line:#e3dfdb}
+body{margin:0;background:#f4f3f1;color:var(--ink);font:16px "Inter","Segoe UI",Arial,sans-serif}
+header{background:var(--ink);color:white;border-bottom:1px solid #353535}
+.bar,main,.hero-inner{width:min(1180px,94%);margin:auto}
+.bar{display:flex;align-items:center;gap:14px;padding:9px 0;font-weight:600}
+.brand{font-size:24px;letter-spacing:-1px;color:#ffb86b;font-weight:850}
+.bar span+span{border-left:1px solid #6B6B6B;padding-left:14px}
+main{padding:22px 0 48px}
+h1{font-size:clamp(26px,3vw,38px);letter-spacing:-.045em;margin:0}
+.intro,.toolbar,.foot{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+p{color:var(--muted);margin:8px 0}
+button,input{font:inherit}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid #E86F18;outline-offset:3px}
+button:disabled{cursor:wait;opacity:.65}
+.refresh{border:1px solid var(--orange);color:#a4430e;font-weight:650;border-radius:7px;background:white;padding:10px 16px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:0 0 18px}
+.card{display:flex;align-items:center;justify-content:center;gap:12px;height:clamp(60px,6vw,68px);text-align:center;color:var(--ink);background:white;padding:4px 10px;border:1px solid var(--line);border-radius:10px;min-width:0}
+.card[aria-pressed=true]{background:linear-gradient(110deg,#a5430e,#c65312);color:white;border-color:var(--orange)}
+.card small{font-size:clamp(11px,2vw,14px);font-weight:750;letter-spacing:.06em}
+.card strong{display:block;font-size:clamp(23px,3vw,34px);line-height:1;font-variant-numeric:tabular-nums}
+.panel{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:white}
+.toolbar,.foot{padding:18px 20px}
+.toolbar h2{margin:0;font-size:23px}
+input{max-width:100%;padding:9px 12px;border:1px solid #6B6B6B;border-radius:5px}
+.scroll{overflow:auto;max-height:62vh}
+table{width:100%;border-collapse:separate;border-spacing:0;text-align:center;font-size:14px}
+th,td{text-align:center;padding:2px 16px;line-height:16px;border-bottom:1px solid var(--line)}
+th{position:sticky;top:0;background:#ad470d;color:white;font-weight:600}
+tbody tr:nth-child(even){background:#F4F3F1}
+.foot,#fecha{color:var(--muted);font-size:14px}
+#aviso{color:#1F1F1F}
+.hero{background:linear-gradient(110deg,#28231f 0%,#784019 48%,#E86F18 100%);color:white}
+.hero-inner{padding:22px 0}
+.hero p{color:white}
+.hero #fecha{background:#67330e;color:white;border:1px solid #ffb86b;border-radius:9px;padding:10px 14px}
+#fecha:empty,#aviso:empty{display:none}
+.card,.panel{box-shadow:0 3px 14px rgba(53,32,15,.07)}
+.card:hover{border-color:var(--orange)}
+th+th,td+td{border-left:1px solid var(--line)}
+.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.viaje-antiguo{background:#b42318;color:white;font-weight:650}
+.editar{display:inline-block;border-radius:4px;padding:0 8px;line-height:16px;background:#a5430e;color:white;text-decoration:none;font-weight:650}
+.editar:hover,.editar:focus-visible{text-decoration:underline}
+
+@media(max-width:600px){
+    .cards{gap:6px}
+    .card{height:48px;flex-direction:column;gap:2px;padding:2px}
+    .card small{line-height:12px}
+    .card strong{font-size:23px}
+    .toolbar,.foot{padding:14px}
+    .toolbar input{width:100%}
+    main{padding-top:24px}
+}
+</style>
+</head>
+
+<body>
+<header>
+    <div class="bar">
+        <span class="brand">FAS</span>
+        <span>Logística forestal</span>
+    </div>
+</header>
+
+<section class="hero">
+    <div class="hero-inner intro">
+        <div>
+            <h1>Depuración Sistema PLAYA</h1>
+            <p>Registros activos en PLAYA que faltan en Carga Camiones Hoy.</p>
+        </div>
+        <p id="fecha"></p>
+    </div>
+</section>
+
+<main>
+    <p role="status" id="aviso"></p>
+
+    <div class="cards" id="tarjetas" aria-label="Categorías"></div>
+
+    <section class="panel" aria-labelledby="titulo">
+        <div class="toolbar">
+            <h2 id="titulo">Conductores</h2>
+
+            <div class="actions">
+                <input
+                    id="buscar"
+                    type="search"
+                    placeholder="Buscar en la tabla…"
+                    aria-label="Buscar en la tabla"
+                >
+                <button type="button" class="refresh" id="actualizar">
+                    Actualizar datos
+                </button>
+            </div>
+        </div>
+
+        <div class="scroll">
+            <table aria-labelledby="titulo">
+                <thead><tr id="cabecera"></tr></thead>
+                <tbody id="filas"></tbody>
+            </table>
+        </div>
+
+        <div class="foot" id="resumen" aria-live="polite"></div>
+    </section>
+</main>
+
+<script>
+const URL_DATOS = "/api/depuracion";
+
+const categorias = {
+    choferes: {
+        titulo: "Conductores",
+        campos: {
+            conductor: "Conductor",
+            cedula: "Cédula",
+            empresa: "Empresa",
+            ultimo_viaje_conductor: "Último viaje"
+        }
+    },
+    matriculas: {
+        titulo: "Matrículas",
+        campos: {
+            matricula: "Matrícula",
+            empresa: "Empresa",
+            ultimo_viaje_camion: "Último viaje como camión",
+            ultimo_viaje_acoplado: "Último viaje como acoplado"
+        }
+    },
+    empresas: {
+        titulo: "Empresas",
+        campos: {
+            empresa: "Empresa",
+            matriculas_asociadas: "Matrículas asociadas",
+            choferes_asociados: "Choferes asociados",
+            matriculas_activas: "Matrículas activas",
+            choferes_activos: "Choferes activos"
+        }
+    }
+};
+
+const edicionPorCategoria = {
+    choferes: {
+        ruta: "driver",
+        id: "id_conductor",
+        etiqueta: "conductor"
+    },
+    matriculas: {
+        ruta: "vehicle",
+        id: "id_matricula",
+        etiqueta: "matricula"
+    }
+};
+
+const el = id => document.getElementById(id);
+const formato = new Intl.NumberFormat("es-UY");
+
+const calendarioUY = new Intl.DateTimeFormat("es-UY", {
+    timeZone: "America/Montevideo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit"
+});
+
+let datos = null;
+let seleccion = "choferes";
+
+function normalizar(valor) {
+    return String(valor ?? "")
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase();
+}
+
+function diaActualUY(ahora = new Date()) {
+    const partes = Object.fromEntries(
+        calendarioUY.formatToParts(ahora).map(parte => [parte.type, parte.value])
+    );
+
+    return Date.UTC(
+        Number(partes.year),
+        Number(partes.month) - 1,
+        Number(partes.day)
+    );
+}
+
+function diasDesdeViaje(valor, hoy) {
+    const fecha = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(valor);
+
+    if (!fecha) return null;
+
+    const dia = Number(fecha[1]);
+    const mes = Number(fecha[2]);
+    const anio = Number(fecha[3]);
+    const ms = Date.UTC(anio, mes - 1, dia);
+    const comprobacion = new Date(ms);
+
+    if (
+        comprobacion.getUTCFullYear() !== anio ||
+        comprobacion.getUTCMonth() !== mes - 1 ||
+        comprobacion.getUTCDate() !== dia
+    ) {
+        return null;
+    }
+
+    return (hoy - ms) / 86400000;
+}
+
+for (const [clave, categoria] of Object.entries(categorias)) {
+    const boton = document.createElement("button");
+    boton.type = "button";
+    boton.className = "card";
+    boton.dataset.clave = clave;
+
+    const etiqueta = document.createElement("small");
+    etiqueta.textContent = categoria.titulo.toUpperCase();
+
+    boton.append(etiqueta, document.createElement("strong"));
+
+    boton.onclick = () => {
+        seleccion = clave;
+        el("buscar").value = "";
+        mostrar();
+    };
+
+    el("tarjetas").append(boton);
+}
+
+function mostrar() {
+    const hoy = diaActualUY();
+
+    for (const boton of el("tarjetas").children) {
+        const clave = boton.dataset.clave;
+        boton.setAttribute("aria-pressed", String(clave === seleccion));
+        boton.lastElementChild.textContent = datos
+            ? formato.format(datos[clave].length)
+            : "—";
+    }
+
+    const { titulo, campos } = categorias[seleccion];
+    const edicion = edicionPorCategoria[seleccion];
+    const encabezados = Object.values(campos);
+    const nombresCampos = Object.keys(campos);
+
+    el("titulo").textContent = titulo;
+    el("cabecera").replaceChildren();
+
+    if (edicion) encabezados.push("Editar");
+
+    for (const etiqueta of encabezados) {
+        const th = document.createElement("th");
+        th.scope = "col";
+        th.textContent = etiqueta;
+        el("cabecera").append(th);
+    }
+
+    const filtro = normalizar(el("buscar").value.trim());
+    const registros = datos?.[seleccion] ?? [];
+    const cuerpo = document.createDocumentFragment();
+    let cantidad = 0;
+
+    for (const fila of registros) {
+        const coincide = nombresCampos.some(
+            campo => normalizar(fila[campo]).includes(filtro)
+        );
+
+        if (!coincide) continue;
+
+        const tr = document.createElement("tr");
+
+        for (const campo of nombresCampos) {
+            const valor = fila[campo];
+            const td = document.createElement("td");
+
+            td.textContent = valor ?? "—";
+
+            if (campo.startsWith("ultimo_viaje")) {
+                const dias = diasDesdeViaje(valor, hoy);
+
+                if (dias > 30) {
+                    td.className = "viaje-antiguo";
+                    td.title = dias + " días desde el último viaje";
+                }
+            }
+
+            tr.append(td);
+        }
+
+        if (edicion) {
+            const td = document.createElement("td");
+            const id = String(fila[edicion.id] ?? "").trim();
+
+            if (/^[1-9][0-9]*$/.test(id)) {
+                const enlace = document.createElement("a");
+
+                enlace.className = "editar";
+                enlace.href =
+                    "https://playa.logma.uy/frontend/" +
+                    edicion.ruta + "/" + id + "/edit/";
+
+                enlace.target = "_blank";
+                enlace.rel = "noopener noreferrer";
+                enlace.textContent = "Editar";
+                enlace.setAttribute(
+                    "aria-label",
+                    "Editar " + fila[edicion.etiqueta] + " en PLAYA"
+                );
+
+                td.append(enlace);
+            } else {
+                td.textContent = "—";
+            }
+
+            tr.append(td);
+        }
+
+        cuerpo.append(tr);
+        cantidad++;
+    }
+
+    el("filas").replaceChildren(cuerpo);
+
+    if (!datos) {
+        el("resumen").textContent = "Esperando datos";
+    } else if (cantidad > 0) {
+        el("resumen").textContent =
+            formato.format(cantidad) + " de " +
+            formato.format(registros.length) + " registros";
+    } else if (registros.length > 0) {
+        el("resumen").textContent = "Sin coincidencias para la búsqueda.";
+    } else {
+        el("resumen").textContent = "Sin registros para revisar.";
+    }
+}
+
+async function cargar() {
+    el("actualizar").disabled = true;
+    el("aviso").textContent = "Consultando datos…";
+
+    const controlador = new AbortController();
+    const limite = setTimeout(() => controlador.abort(), 30000);
+
+    try {
+        const respuesta = await fetch(URL_DATOS, {
+            cache: "no-store",
+            signal: controlador.signal
+        });
+
+        if (!respuesta.ok) throw new Error("HTTP " + respuesta.status);
+
+        const nuevo = await respuesta.json();
+
+        for (const clave of Object.keys(categorias)) {
+            if (
+                !Array.isArray(nuevo?.[clave]) ||
+                !nuevo[clave].every(
+                    fila => fila && typeof fila === "object" && !Array.isArray(fila)
+                )
+            ) {
+                throw new Error("Estructura inesperada en " + clave);
+            }
+        }
+
+        datos = nuevo;
+
+        const fecha = new Date(nuevo.actualizado);
+        el("fecha").textContent = nuevo.actualizado && !isNaN(fecha)
+            ? "Última actualización del archivo · " +
+              fecha.toLocaleString("es-UY", { timeZone: "America/Montevideo" })
+            : "";
+
+        el("aviso").textContent = "";
+        mostrar();
+
+    } catch (error) {
+        el("aviso").textContent =
+            "No se pudo leer el JSON. Revisá el enlace y el acceso desde este sitio." +
+            (datos ? " Se muestran los últimos datos cargados." : "");
+
+        console.error(error.message);
+
+    } finally {
+        clearTimeout(limite);
+        el("actualizar").disabled = false;
+    }
+}
+
+el("actualizar").onclick = cargar;
+el("buscar").oninput = mostrar;
+
+mostrar();
+cargar();
+</script>
+</body>
+</html>
