@@ -382,7 +382,7 @@ async function cargar() {
         // El filtro se aplica antes de calcular el total de la tarjeta Matrículas.
         nuevo.matriculas = nuevo.matriculas.filter(fila => {
             const empresa = normalizar(fila.empresa).replace(/[^a-z0-9]/g, "");
-            return !["nocorresponde", "tecnolum", "tecnolumsa"].includes(empresa);
+            return !["nocorresponde", "tecnolum", "tecnolumsa", "fernandorepetto"].includes(empresa);
         });
 
         datos = nuevo;
